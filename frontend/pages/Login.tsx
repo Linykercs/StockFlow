@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { HiOutlineEye, HiOutlineEyeSlash } from "react-icons/hi2";
 import { useNavigate } from "react-router-dom";
 import logo from "../src/assets/logo.png";
@@ -6,10 +6,13 @@ import { useAuth } from "../context/AuthContext";
 import { mensagemDeErro } from "../services/api";
 import type { ApiLoginDesafio } from "../types/Api";
 import DesafioMfa from "../Components/DesafioMfa";
+import BotaoGoogle from "../Components/BotaoGoogle";
+
+const googleConfigurado = Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID);
 
 function Login() {
   const navigate = useNavigate();
-  const { entrar, confirmarMfa } = useAuth();
+  const { entrar, entrarComGoogle, confirmarMfa } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -31,6 +34,21 @@ function Login() {
       setSending(false);
     }
   };
+
+  const loginGoogle = async (credencial: string) => {
+    setSending(true);
+    try {
+      setDesafio(await entrarComGoogle(credencial));
+      setDestino("/painel");
+      setError("");
+    } catch (erro) {
+      setError(mensagemDeErro(erro));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const erroGoogle = useCallback((mensagem: string) => setError(mensagem), []);
 
   const confirmar = async (codigo: string) => {
     if (!desafio) return;
@@ -86,6 +104,14 @@ function Login() {
           </div>
           {error && <p className="mt-4 rounded-md bg-vermelhoClaro p-3 text-xs text-vermelhoEscuro">{error}</p>}
           <button className="btn btn-primary mt-6 w-full" type="submit" disabled={sending}>{sending ? "Entrando..." : "Entrar"}</button>
+          {googleConfigurado && (
+            <>
+              <div className="my-5 flex items-center gap-3 text-xs text-pretoClaro">
+                <span className="h-px flex-1 bg-pretoClaro/20" />ou<span className="h-px flex-1 bg-pretoClaro/20" />
+              </div>
+              <BotaoGoogle onCredencial={loginGoogle} onErro={erroGoogle} />
+            </>
+          )}
           <button type="button" onClick={() => login("/recebimento")} disabled={sending} className="mt-4 w-full text-center text-xs font-semibold text-verdeClaro underline-offset-4 hover:underline">Entrar no modo de recebimento móvel</button>
         </form>
       </section>

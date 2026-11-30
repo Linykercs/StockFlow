@@ -40,6 +40,11 @@ public class TratadorDeErros {
         return responder(HttpStatus.UNAUTHORIZED, e.getMessage());
     }
 
+    @ExceptionHandler(MuitasTentativasException.class)
+    public ResponseEntity<ErroResponse> muitasTentativas(MuitasTentativasException e) {
+        return responder(HttpStatus.TOO_MANY_REQUESTS, e.getMessage());
+    }
+
     // erro das anotações @NotBlank, @Positive etc. dos DTOs
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErroResponse> validacao(MethodArgumentNotValidException e) {

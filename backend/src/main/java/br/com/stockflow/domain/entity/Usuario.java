@@ -39,6 +39,10 @@ public class Usuario {
     @Column(name = "mfa_ativo")
     private boolean mfaAtivo = false;
 
+    // passo de 30s do último código aceito, para o mesmo código não servir duas vezes
+    @Column(name = "mfa_ultimo_passo")
+    private Long mfaUltimoPasso;
+
     @CreationTimestamp
     @Column(name = "criado_em", updatable = false)
     private LocalDateTime criadoEm;

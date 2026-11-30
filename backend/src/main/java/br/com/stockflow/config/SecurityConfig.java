@@ -30,10 +30,13 @@ public class SecurityConfig {
 
     private final JwtFiltro jwtFiltro;
     private final ObjectMapper objectMapper;
+    private final boolean emProducao;
 
-    public SecurityConfig(JwtFiltro jwtFiltro, ObjectMapper objectMapper) {
+    // o Render define RENDER=true em todo serviço; localmente a variável não existe
+    public SecurityConfig(JwtFiltro jwtFiltro, ObjectMapper objectMapper, @Value("${RENDER:false}") boolean emProducao) {
         this.jwtFiltro = jwtFiltro;
         this.objectMapper = objectMapper;
+        this.emProducao = emProducao;
     }
 
     @Bean
@@ -42,10 +45,14 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> {})
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(rotas -> rotas
-                        .requestMatchers("/api/auth/login", "/api/auth/login/confirmar").permitAll()
-                        .requestMatchers("/docs", "/docs/**", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(rotas -> {
+                    rotas.requestMatchers("/api/auth/login", "/api/auth/login/confirmar", "/api/auth/google").permitAll();
+                    // em produção a documentação da API não fica aberta para qualquer um
+                    if (!emProducao) {
+                        rotas.requestMatchers("/docs", "/docs/**", "/swagger-ui/**", "/v3/api-docs/**").permitAll();
+                    }
+                    rotas.anyRequest().authenticated();
+                })
                 .exceptionHandling(erros -> erros
                         .authenticationEntryPoint((req, res, e) ->
                                 escreverErro(res, HttpServletResponse.SC_UNAUTHORIZED, "Faça login para continuar."))
