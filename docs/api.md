@@ -108,6 +108,27 @@ Resposta `200`, igual ao login de antes:
 
 Código errado ou `loginToken` vencido/inválido: `401` com a mensagem "Código inválido ou login
 vencido. Faça login novamente." — nesse caso o front tem que voltar pro formulário de e-mail e senha.
+Cada código vale uma vez só: repetir um código já aceito também dá `401`.
+
+### POST /auth/google
+
+Alternativa à senha na 1ª etapa. O front manda o token que o botão "Entrar com Google" devolve:
+
+```json
+{ "credencial": "eyJhbGciOiJSUzI1NiIs..." }
+```
+
+O backend confere a assinatura com as chaves do Google, se o token foi emitido para o nosso client ID
+(`GOOGLE_CLIENT_ID`) e se o e-mail é verificado. Só entra quem já está cadastrado e ativo com o mesmo
+e-mail; conta Google sem cadastro dá `401` "Esta conta Google não tem acesso ao StockFlow...".
+A resposta `200` é o mesmo desafio do `POST /auth/login`, então o código do autenticador continua
+obrigatório. Sem `GOOGLE_CLIENT_ID` no servidor: `400`.
+
+### limite de tentativas
+
+5 erros seguidos travam por 15 minutos: no `POST /auth/login` contam por e-mail, no
+`POST /auth/login/confirmar` contam por usuário. Travado, volta `429` com a mensagem "Muitas tentativas
+erradas. Aguarde 15 minutos e tente de novo.", mesmo que a senha ou o código estejam certos.
 
 ### GET /auth/me
 

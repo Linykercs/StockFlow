@@ -2,13 +2,17 @@ package br.com.stockflow.service;
 
 import br.com.stockflow.domain.entity.Usuario;
 import br.com.stockflow.dto.request.ConfirmarMfaRequest;
+import br.com.stockflow.dto.request.LoginGoogleRequest;
 import br.com.stockflow.dto.request.LoginRequest;
 import br.com.stockflow.dto.response.LoginDesafioResponse;
 import br.com.stockflow.dto.response.LoginResponse;
 import br.com.stockflow.dto.response.UsuarioResponse;
 import br.com.stockflow.exception.NaoAutorizadoException;
+import br.com.stockflow.exception.RegraNegocioException;
 import br.com.stockflow.repository.UsuarioRepository;
+import br.com.stockflow.security.GoogleTokenService;
 import br.com.stockflow.security.JwtService;
+import br.com.stockflow.security.LimiteTentativas;
 import br.com.stockflow.security.TotpService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -21,25 +25,88 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final TotpService totpService;
+    private final GoogleTokenService googleTokenService;
+    private final LimiteTentativas limiteTentativas;
 
     public AuthService(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder,
-                        JwtService jwtService, TotpService totpService) {
+                        JwtService jwtService, TotpService totpService,
+                        GoogleTokenService googleTokenService, LimiteTentativas limiteTentativas) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.totpService = totpService;
+        this.googleTokenService = googleTokenService;
+        this.limiteTentativas = limiteTentativas;
     }
 
     // 1ª etapa: confere e-mail e senha. A autenticação só termina na 2ª etapa, com o código do autenticador.
     @Transactional
     public LoginDesafioResponse login(LoginRequest dados) {
+        String email = dados.email().trim();
+        String chave = "login:" + email.toLowerCase();
+        limiteTentativas.verificar(chave);
+
         // mesma mensagem para e-mail inexistente, senha errada e usuário inativo,
         // para não revelar quais e-mails existem no sistema
-        Usuario usuario = usuarioRepository.findByEmailIgnoreCase(dados.email().trim())
+        Usuario usuario = usuarioRepository.findByEmailIgnoreCase(email)
                 .filter(Usuario::isAtivo)
                 .filter(u -> passwordEncoder.matches(dados.senha(), u.getSenhaHash()))
-                .orElseThrow(() -> new NaoAutorizadoException("E-mail ou senha inválidos."));
+                .orElse(null);
+        if (usuario == null) {
+            limiteTentativas.registrarErro(chave);
+            throw new NaoAutorizadoException("E-mail ou senha inválidos.");
+        }
 
+        limiteTentativas.limpar(chave);
+        return desafioDoAutenticador(usuario);
+    }
+
+    // 1ª etapa pelo Google: só entra quem já foi cadastrado pelo administrador com o mesmo e-mail.
+    // Uma conta Google qualquer não cria usuário. O código do autenticador continua obrigatório.
+    @Transactional
+    public LoginDesafioResponse loginGoogle(LoginGoogleRequest dados) {
+        if (!googleTokenService.configurado()) {
+            throw new RegraNegocioException("O login com Google não está configurado neste servidor.");
+        }
+        String email = googleTokenService.emailVerificado(dados.credencial());
+        Usuario usuario = email == null ? null : usuarioRepository.findByEmailIgnoreCase(email)
+                .filter(Usuario::isAtivo)
+                .orElse(null);
+        if (usuario == null) {
+            throw new NaoAutorizadoException("Esta conta Google não tem acesso ao StockFlow. Peça ao administrador para cadastrar seu e-mail.");
+        }
+        return desafioDoAutenticador(usuario);
+    }
+
+    // 2ª etapa: confere o código de 6 dígitos do autenticador e só aí devolve o token de acesso de verdade
+    @Transactional
+    public LoginResponse confirmarMfa(ConfirmarMfaRequest dados) {
+        Long usuarioId = jwtService.lerUsuarioIdMfaPendente(dados.loginToken());
+        if (usuarioId == null) {
+            throw new NaoAutorizadoException("Código inválido ou login vencido. Faça login novamente.");
+        }
+        String chave = "mfa:" + usuarioId;
+        limiteTentativas.verificar(chave);
+
+        Usuario usuario = usuarioRepository.findById(usuarioId).filter(Usuario::isAtivo).orElse(null);
+        Long passo = usuario == null || usuario.getMfaSecret() == null
+                ? null
+                : totpService.passoDoCodigo(usuario.getMfaSecret(), dados.codigo());
+        // código já usado (mesmo passo ou anterior) não vale de novo
+        boolean jaUsado = passo != null && usuario.getMfaUltimoPasso() != null && passo <= usuario.getMfaUltimoPasso();
+
+        if (passo == null || jaUsado) {
+            limiteTentativas.registrarErro(chave);
+            throw new NaoAutorizadoException("Código inválido ou login vencido. Faça login novamente.");
+        }
+
+        limiteTentativas.limpar(chave);
+        usuario.setMfaUltimoPasso(passo);
+        usuario.setMfaAtivo(true);
+        return new LoginResponse(jwtService.gerarToken(usuario), UsuarioResponse.de(usuario));
+    }
+
+    private LoginDesafioResponse desafioDoAutenticador(Usuario usuario) {
         String loginToken = jwtService.gerarTokenMfaPendente(usuario);
 
         if (!usuario.isMfaAtivo()) {
@@ -50,19 +117,5 @@ public class AuthService {
         }
 
         return LoginDesafioResponse.informarCodigo(loginToken);
-    }
-
-    // 2ª etapa: confere o código de 6 dígitos do autenticador e só aí devolve o token de acesso de verdade
-    @Transactional
-    public LoginResponse confirmarMfa(ConfirmarMfaRequest dados) {
-        Long usuarioId = jwtService.lerUsuarioIdMfaPendente(dados.loginToken());
-        Usuario usuario = usuarioId == null ? null : usuarioRepository.findById(usuarioId).filter(Usuario::isAtivo).orElse(null);
-
-        if (usuario == null || usuario.getMfaSecret() == null || !totpService.codigoValido(usuario.getMfaSecret(), dados.codigo())) {
-            throw new NaoAutorizadoException("Código inválido ou login vencido. Faça login novamente.");
-        }
-
-        usuario.setMfaAtivo(true);
-        return new LoginResponse(jwtService.gerarToken(usuario), UsuarioResponse.de(usuario));
     }
 }

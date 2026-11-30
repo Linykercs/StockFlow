@@ -25,8 +25,15 @@ public class JwtService {
     private static final String ETAPA_MFA_PENDENTE = "MFA_PENDENTE";
     private static final long VALIDADE_MFA_MINUTOS = 5;
 
+    private static final String SEGREDO_LOCAL = "segredo-local-do-stockflow-troque-antes-de-publicar";
+
     public JwtService(@Value("${stockflow.jwt.segredo}") String segredo,
-                      @Value("${stockflow.jwt.validade-minutos}") long validadeMinutos) {
+                      @Value("${stockflow.jwt.validade-minutos}") long validadeMinutos,
+                      @Value("${RENDER:false}") boolean emProducao) {
+        // com o segredo de exemplo, que está no GitHub, qualquer pessoa conseguiria montar um token de administrador
+        if (emProducao && SEGREDO_LOCAL.equals(segredo)) {
+            throw new IllegalStateException("Defina a variável JWT_SEGREDO no Render antes de subir o backend.");
+        }
         this.chave = Keys.hmacShaKeyFor(segredo.getBytes(StandardCharsets.UTF_8));
         this.validadeMinutos = validadeMinutos;
     }

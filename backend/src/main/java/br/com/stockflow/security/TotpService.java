@@ -7,6 +7,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 
 /**
@@ -36,13 +37,18 @@ public class TotpService {
                 + "&digits=" + DIGITOS + "&period=" + PASSO_SEGUNDOS;
     }
 
-    public boolean codigoValido(String segredo, String codigo) {
-        if (codigo == null || !codigo.matches("\\d{" + DIGITOS + "}")) return false;
+    // devolve o passo em que o código bate, ou null se não bater em nenhum passo da tolerância.
+    // O passo é guardado no usuário para o mesmo código não ser aceito de novo.
+    public Long passoDoCodigo(String segredo, String codigo) {
+        if (codigo == null || !codigo.matches("\\d{" + DIGITOS + "}")) return null;
         long passoAtual = System.currentTimeMillis() / 1000 / PASSO_SEGUNDOS;
         for (long passo = passoAtual - TOLERANCIA_PASSOS; passo <= passoAtual + TOLERANCIA_PASSOS; passo++) {
-            if (codigo.equals(gerarCodigo(segredo, passo))) return true;
+            if (MessageDigest.isEqual(codigo.getBytes(StandardCharsets.UTF_8),
+                    gerarCodigo(segredo, passo).getBytes(StandardCharsets.UTF_8))) {
+                return passo;
+            }
         }
-        return false;
+        return null;
     }
 
     private String gerarCodigo(String segredo, long passo) {

@@ -131,3 +131,25 @@ npm run dev
 ```
 
 O sistema abre em http://localhost:5173. O Vite repassa as chamadas de `/api` para o backend na porta 8080, então os dois precisam estar rodando. O login usa os usuários de exemplo do passo 4.
+
+## publicar no Render
+
+O backend sobe pelo `backend/Dockerfile` e o front como site estático. O Render define `RENDER=true` em todo serviço, e com ela o backend entra em modo produção: recusa subir com o segredo de exemplo do JWT e fecha o Swagger para quem não está logado.
+
+Variáveis do backend:
+
+| Variável | Para que serve |
+|---|---|
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | conexão com o PostgreSQL |
+| `JWT_SEGREDO` | assina os tokens de login; texto aleatório com 32 caracteres ou mais |
+| `STOCKFLOW_CORS_ORIGENS` | endereço do front, por exemplo `https://stockflow-frontend-nay4.onrender.com` |
+| `GOOGLE_CLIENT_ID` | client ID do "Entrar com Google"; sem ela o login com Google fica desligado |
+
+Variáveis do front (entram no build, então mudar exige novo deploy):
+
+| Variável | Para que serve |
+|---|---|
+| `VITE_API_URL` | endereço da API, terminando em `/api` |
+| `VITE_GOOGLE_CLIENT_ID` | o mesmo client ID do backend; sem ela o botão do Google não aparece |
+
+O client ID sai do Google Cloud Console, em APIs e serviços > Credenciais > ID do cliente OAuth (tipo "Aplicativo da Web"). Em "Origens JavaScript autorizadas" entram o endereço do front no Render e `http://localhost:5173`.

@@ -25,7 +25,11 @@ server:
 stockflow:
   jwt:
     segredo: ${JWT_SEGREDO:segredo-local-do-stockflow-troque-antes-de-publicar}
-    validade-minutos: 480
+    # 24 horas: o login vale um dia inteiro, depois pede senha (ou Google) e código de novo
+    validade-minutos: 1440
+  google:
+    # client ID do "Entrar com Google" (Google Cloud > APIs e serviços > Credenciais). Vazio desliga o botão.
+    client-id: ${GOOGLE_CLIENT_ID:}
   cors:
     origens: ${STOCKFLOW_CORS_ORIGENS:http://localhost:5173}
 
