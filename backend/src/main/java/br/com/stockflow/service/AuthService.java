@@ -14,12 +14,16 @@ import br.com.stockflow.security.GoogleTokenService;
 import br.com.stockflow.security.JwtService;
 import br.com.stockflow.security.LimiteTentativas;
 import br.com.stockflow.security.TotpService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
@@ -73,6 +77,7 @@ public class AuthService {
                 .filter(Usuario::isAtivo)
                 .orElse(null);
         if (usuario == null) {
+            if (email != null) log.warn("Login Google recusado: {} não está cadastrado ou está inativo", email);
             throw new NaoAutorizadoException("Esta conta Google não tem acesso ao StockFlow. Peça ao administrador para cadastrar seu e-mail.");
         }
         return desafioDoAutenticador(usuario);

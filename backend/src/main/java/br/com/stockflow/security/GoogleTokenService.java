@@ -1,5 +1,7 @@
 package br.com.stockflow.security;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -24,9 +26,12 @@ public class GoogleTokenService {
     private static final String CHAVES_DO_GOOGLE = "https://www.googleapis.com/oauth2/v3/certs";
     private static final Set<String> EMISSORES_DO_GOOGLE = Set.of("https://accounts.google.com", "accounts.google.com");
 
+    private static final Logger log = LoggerFactory.getLogger(GoogleTokenService.class);
+
     private final NimbusJwtDecoder decoder;
 
-    public GoogleTokenService(@Value("${stockflow.google.client-id}") String clientId) {
+    public GoogleTokenService(@Value("${stockflow.google.client-id}") String clientIdConfigurado) {
+        String clientId = clientIdConfigurado.trim();
         if (clientId.isBlank()) {
             this.decoder = null;
             return;
@@ -48,9 +53,13 @@ public class GoogleTokenService {
         if (decoder == null) return null;
         try {
             Jwt token = decoder.decode(credencial);
-            if (!Boolean.TRUE.equals(token.getClaimAsBoolean("email_verified"))) return null;
+            if (!Boolean.TRUE.equals(token.getClaimAsBoolean("email_verified"))) {
+                log.warn("Login Google recusado: e-mail {} não verificado", token.getClaimAsString("email"));
+                return null;
+            }
             return token.getClaimAsString("email");
         } catch (JwtException e) {
+            log.warn("Login Google recusado: token inválido ({})", e.getMessage());
             return null;
         }
     }
