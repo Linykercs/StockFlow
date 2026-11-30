@@ -101,6 +101,11 @@ public class AuthService {
         boolean jaUsado = passo != null && usuario.getMfaUltimoPasso() != null && passo <= usuario.getMfaUltimoPasso();
 
         if (passo == null || jaUsado) {
+            if (usuario != null) {
+                log.warn("Código do autenticador recusado: usuário {}, mfaAtivo={}, temChave={}, jaUsado={}, desvio em passos de 30s={}",
+                        usuario.getId(), usuario.isMfaAtivo(), usuario.getMfaSecret() != null, jaUsado,
+                        usuario.getMfaSecret() == null ? null : totpService.desvioDoCodigo(usuario.getMfaSecret(), dados.codigo()));
+            }
             limiteTentativas.registrarErro(chave);
             throw new NaoAutorizadoException("Código inválido ou login vencido. Faça login novamente.");
         }

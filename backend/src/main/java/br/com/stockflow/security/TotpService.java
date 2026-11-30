@@ -51,6 +51,17 @@ public class TotpService {
         return null;
     }
 
+    // só para o log de diagnóstico: quantos passos de 30s o código está fora do horário do servidor
+    // (até 20 pra cada lado), ou null se não bate com esta chave em nenhum deles
+    public Long desvioDoCodigo(String segredo, String codigo) {
+        if (codigo == null || !codigo.matches("\\d{" + DIGITOS + "}")) return null;
+        long passoAtual = System.currentTimeMillis() / 1000 / PASSO_SEGUNDOS;
+        for (long desvio = -20; desvio <= 20; desvio++) {
+            if (codigo.equals(gerarCodigo(segredo, passoAtual + desvio))) return desvio;
+        }
+        return null;
+    }
+
     private String gerarCodigo(String segredo, long passo) {
         try {
             byte[] chave = new Base32().decode(segredo);
